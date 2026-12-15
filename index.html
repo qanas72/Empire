@@ -1166,6 +1166,7 @@ function renderUnifiedFeed(){
     return;
   }
   const authorMap=window.empireFeedAuthorMap||new Map();
+  const aiProfileMap=window.empireFeedAiProfileMap||new Map();
   const adminIds=window.empireFeedAdminIds||new Set();
   const fallbackAvatar=window.empireFeedFallbackAvatar||"";
   box.innerHTML=items.map(item=>{
@@ -1173,7 +1174,7 @@ function renderUnifiedFeed(){
     const own=!!currentSession&&currentSession.user.id===item.author_id;
     let authorHtml='';
     const aiProfile=item.type==="post"&&item.is_ai&&item.ai_member_id?aiProfileMap.get(item.ai_member_id):null;
-    if(aiProfile)authorHtml='<div class="community-admin"><span class="community-admin-mark">✦</span><span>'+escapeHtml(aiProfile.display_name)+'</span></div>';
+    if(aiProfile){const aiAvatar=aiProfile.avatar_url?(aiProfile.avatar_url.startsWith("http")?aiProfile.avatar_url:supabaseClient.storage.from("post-images").getPublicUrl(aiProfile.avatar_url).data?.publicUrl):fallbackAvatar;authorHtml='<div class="community-author-fallback"><img src="'+escapeAttribute(aiAvatar||fallbackAvatar)+'" alt="Profile photo" loading="lazy" onerror="this.onerror=null;this.src=\''+fallbackAvatar+\'\'"><span class="community-author-name">'+escapeHtml(aiProfile.display_name)+'</span></div>';}
     else if(adminIds.has(item.author_id))authorHtml='<div class="community-admin"><span class="community-admin-mark">♛</span><span>EMPIRE</span></div>';
     else{
       const name=author?.display_name||author?.username||item.author_name||"Empire Member";
