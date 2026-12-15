@@ -169,7 +169,7 @@ function notify(message,error=false){$("notice").textContent=message;$("notice")
 $("publicationAutoLoad").addEventListener("change",async e=>{publicationAutoLoad=!!e.target.checked;localStorage.setItem("empire_publication_auto_load",String(publicationAutoLoad));updatePublicationMediaSetting();await loadFeed();});
 updatePublicationMediaSetting();
 async function loadFeed(){
- const {data,error}=await db.from("community_posts").select("id,author_id,author_name,content,image_path,image_paths,created_at").eq("is_removed",false).order("created_at",{ascending:false}).limit(50);
+ const {data,error}=await db.from("community_posts").select("id,author_id,author_name,content,image_path,image_paths,created_at,ai_member_id,is_ai").eq("is_removed",false).order("created_at",{ascending:false}).limit(50);
  if(error){$("feed").textContent="Could not load publications. Please run publishing-setup.sql in Supabase first.";return;}
  if(!data.length){$("feed").textContent="No publications yet. Be the first to publish.";return;}
  const postIds=data.map(p=>p.id);
@@ -177,7 +177,7 @@ async function loadFeed(){
   if(reactionError)throw reactionError;
   const reactionMap=new Map();
   (reactionRows||[]).forEach(r=>{if(!reactionMap.has(r.post_id))reactionMap.set(r.post_id,{likes:0,dislikes:0,mine:null});const x=reactionMap.get(r.post_id);if(r.reaction==="like")x.likes++;else x.dislikes++;if(user&&r.user_id===user.id)x.mine=r.reaction;});
- const authorIds=[...new Set(data.map(p=>p.author_id).filter(Boolean))];
+ const aiIds=[...new Set(data.filter(p=>p.is_ai&&p.ai_member_id).map(p=>p.ai_member_id))];\n  const {data:aiProfiles,error:aiProfilesError}=aiIds.length?await db.from("ai_member_profiles").select("id,handle,display_name,disclosure_label").in("id",aiIds):{data:[],error:null};\n  if(aiProfilesError)console.warn("Could not load AI member labels:",aiProfilesError.message);\n  const aiProfileMap=new Map((aiProfiles||[]).map(a=>[a.id,a]));\n  const authorIds=[...new Set(data.map(p=>p.author_id).filter(Boolean))];
   const {data:authors,error:authorsError}=authorIds.length?await db.from("public_user_profiles").select("id,username,display_name,avatar_url").in("id",authorIds):{data:[],error:null};
   if(authorsError)console.warn("Could not load public author profiles:",authorsError.message);
   const authorMap=new Map((authors||[]).map(a=>[a.id,a]));
@@ -201,7 +201,7 @@ async function loadFeed(){
    const author=authorMap.get(p.author_id);
    const ownProfile=!!user&&user.id===p.author_id;
    let authorHtml="";
-   if(adminIds.has(p.author_id)) authorHtml='<div class="post-admin"><span class="post-admin-mark">♛</span><span>EMPIRE</span></div>';
+   if(p.is_ai&&p.ai_member_id&&aiProfileMap.has(p.ai_member_id)){const ai=aiProfileMap.get(p.ai_member_id);authorHtml='<div class="post-admin"><span class="post-admin-mark">✦</span><span>'+escapeHTML(ai.display_name)+' <small style="color:#bca46a;border:1px solid #80642f;border-radius:20px;padding:3px 7px;margin-left:5px">AI MEMBER</small></span></div>';}\n   else if(adminIds.has(p.author_id)) authorHtml='<div class="post-admin"><span class="post-admin-mark">♛</span><span>EMPIRE</span></div>';
    else {
     const displayName=author?.display_name||author?.username||p.author_name||"Empire Member";
     const avatarUrl=author?.avatar_url?db.storage.from("avatars").getPublicUrl(author.avatar_url).data?.publicUrl:null;
