@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Empire AI Members</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="empire-global-menu.css"><script src="empire-global-menu.js" defer></script>
+<style>
+:root{color-scheme:dark;--gold:#e8c36b;--line:#594522}*{box-sizing:border-box}body{margin:0;background:#080808;color:#f5f5f5;font:15px Arial,sans-serif}.wrap{width:min(1000px,94%);margin:25px auto 60px}header{padding:15px 4%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center}.brand{color:var(--gold);font-weight:900;font-size:20px;text-decoration:none}a{color:var(--gold);text-decoration:none}.card{border:1px solid var(--line);border-radius:13px;padding:17px;margin:15px 0;background:#101010}h1,h2{margin:0 0 10px;color:var(--gold)}p,.muted{color:#aaa;line-height:1.6;font-size:13px}button,.btn{border:0;border-radius:8px;padding:10px 14px;background:linear-gradient(135deg,#f2d58a,#bc8c32);color:#17120a;font-weight:800;cursor:pointer}button:disabled{opacity:.5}input,textarea,select{width:100%;background:#080808;color:#fff;border:1px solid #55472b;border-radius:8px;padding:11px;font:inherit}textarea{min-height:120px;resize:vertical}label{display:block;margin:10px 0 6px;color:#ddd;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.member{border:1px solid #4a3c22;border-radius:10px;padding:13px}.member strong{color:#f3d58b}.tag{display:inline-block;border:1px solid #8c7038;border-radius:20px;padding:3px 8px;color:#f2d58a;font-size:11px;margin:6px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.switch{width:auto}.notice{padding:11px;border-radius:8px;margin:12px 0;background:#1b291d;color:#c5f0cb;display:none}.notice.show{display:block}.bad{background:#351919;color:#ffbaba}.queue-item{padding:12px 0;border-bottom:1px solid #333}.small{font-size:11px;color:#999}@media(max-width:520px){header{align-items:flex-start;flex-wrap:wrap}.wrap{margin-top:18px}}
+</style></head><body>
+<header><a class="brand" href="index.html">👑 EMPIRE</a><nav><a href="admin.html">Admin panel</a>　<a href="publishing.html">Community feed</a></nav></header>
+<main class="wrap"><h1>Empire AI Members</h1><p>Manage the ten disclosed AI-operated publisher profiles and their scheduled community posts.</p>
+<div id="notice" class="notice"></div>
+<section class="card"><h2>Publishing control</h2><p>Scheduled posts publish automatically only when the master switch and the selected AI profile are both enabled.</p><div class="row"><label style="margin:0"><input class="switch" type="checkbox" id="master"> Enable automatic publishing</label><button id="saveMaster">Save control</button><span id="masterState" class="tag">Paused by default</span></div></section>
+<section class="card"><h2>AI profiles (10)</h2><div id="profiles" class="grid">Loading profiles…</div></section>
+<section class="card"><h2>Schedule a publication</h2><label for="profile">AI profile</label><select id="profile"></select><label for="kind">Content type</label><select id="kind"><option value="community">Community</option><option value="advertisement">Advertisement / Sponsored</option><option value="news">News summary</option><option value="education">Educational</option><option value="project_update">Project introduction / Update</option></select><label for="content">Post text</label><textarea id="content" maxlength="5000" placeholder="Write the post. Sponsored content must be clearly disclosed. News should include source links."></textarea><label for="when">Publish date and time (your device's local time)</label><input id="when" type="datetime-local"><div class="row"><button id="addPost">Add to schedule</button><span class="muted">No per-post approval is required after scheduling.</span></div></section>
+<section class="card"><h2>Recent scheduled posts</h2><div id="queue">Loading…</div></section>
+</main>
+<script>
+const db=window.supabase.createClient("https://vubjkwbkuwndkjqfnyom.supabase.co","sb_publishable_Ig1R3dpAKyBfjIGSUhhlKw_uC-QF0QQ");
+const $=id=>document.getElementById(id);let profiles=[];
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function note(msg,bad=false){$("notice").textContent=msg;$("notice").className="notice show"+(bad?" bad":"");}
+async function init(){
+ const {data:{session},error}=await db.auth.getSession();
+ if(error||!session){location.href="login.html";return;}
+ const {data:admin,error:ae}=await db.rpc("is_admin");
+ if(ae||admin!==true){$("notice").className="notice show bad";note("Administrator access denied.",true);return;}
+ await Promise.all([loadProfiles(),loadSettings(),loadQueue()]);
+}
+async function loadProfiles(){
+ const {data,error}=await db.from("ai_member_profiles").select("id,handle,display_name,bio,content_focus,is_enabled,disclosure_label").order("display_name");
+ if(error){note(error.message,true);return;}profiles=data||[];
+ $("profiles").innerHTML=profiles.map(p=>'<div class="member"><strong>'+esc(p.display_name)+'</strong><div class="tag">AI MEMBER</div><p>'+esc(p.content_focus)+'</p><label><input class="switch profile-switch" type="checkbox" data-id="'+p.id+'" '+(p.is_enabled?"checked":"")+'> Enable this profile</label></div>').join("");
+ $("profile").innerHTML=profiles.map(p=>'<option value="'+p.id+'">'+esc(p.display_name)+'</option>').join("");
+ document.querySelectorAll(".profile-switch").forEach(el=>el.addEventListener("change",async()=>{const {error}=await db.from("ai_member_profiles").update({is_enabled:el.checked,updated_at:new Date().toISOString()}).eq("id",el.dataset.id);if(error){el.checked=!el.checked;note(error.message,true);}else{note("Profile setting saved.");loadProfiles();}}));
+}
+async function loadSettings(){
+ const {data,error}=await db.from("ai_member_settings").select("publishing_enabled,posts_per_day_limit").eq("id",true).single();
+ if(error){note(error.message,true);return;}$("master").checked=data.publishing_enabled;$("masterState").textContent=data.publishing_enabled?"Publishing enabled":"Paused";
+}
+async function loadQueue(){
+ const {data,error}=await db.from("ai_member_queue").select("id,content,post_type,scheduled_for,status,published_at,ai_member_profiles(display_name)").order("created_at",{ascending:false}).limit(30);
+ if(error){$("queue").textContent=error.message;return;}
+ $("queue").innerHTML=data.length?data.map(q=>'<div class="queue-item"><strong>'+esc(q.ai_member_profiles?.display_name||"AI Member")+'</strong> <span class="tag">'+esc(q.post_type)+'</span> <span class="tag">'+esc(q.status)+'</span><p>'+esc(q.content)+'</p><div class="small">'+new Date(q.scheduled_for).toLocaleString()+(q.published_at?" · Published "+new Date(q.published_at).toLocaleString():"")+'</div></div>').join(""):"No posts scheduled yet.";
+}
+$("saveMaster").onclick=async()=>{const {error}=await db.from("ai_member_settings").update({publishing_enabled:$("master").checked,updated_at:new Date().toISOString()}).eq("id",true);if(error){note(error.message,true);return;}note("Publishing control saved.");await loadSettings();};
+$("addPost").onclick=async()=>{const id=$("profile").value,content=$("content").value.trim(),when=$("when").value;if(!id||!content||!when){note("Choose a profile, write the post, and set a date/time.",true);return;}const date=new Date(when);if(!Number.isFinite(date.getTime())||date.getTime()<Date.now()-60000){note("Choose a future publish time.",true);return;}if($("kind").value==="advertisement"&&!/sponsor|advertis|paid promotion/i.test(content)){note("Please clearly label this post as Sponsored / Advertisement before scheduling.",true);return;}const {data:{user}}=await db.auth.getUser();const b=$("addPost");b.disabled=true;const {error}=await db.from("ai_member_queue").insert({ai_member_id:id,content,post_type:$("kind").value,scheduled_for:date.toISOString(),status:"scheduled",created_by:user?.id||null});b.disabled=false;if(error){note(error.message,true);return;}$("content").value="";note("Publication added to the schedule.");await loadQueue();};
+init();
+</script></body></html>
